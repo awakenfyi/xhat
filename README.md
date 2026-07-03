@@ -81,6 +81,7 @@ If a number from xhat looks impressive, check the abstention count first.
 | [lyra](https://github.com/awakenfyi/lyra) | the formula + inference core (`L = x − x̂`) | research code |
 | [xop](https://github.com/awakenfyi/xop) | the open standard for AI conduct | alpha |
 | [xop-kit](https://github.com/awakenfyi/xop-kit) | the reference runtime: Guards, CLI | alpha |
+| [xop-labs](https://github.com/awakenfyi/xop-labs) | domain xOPs observed in the wild | designed |
 | [xhat](https://github.com/awakenfyi/xhat) *(this repo)* | session-depth warrant ledger: how much did the model carry past revocation? | v0.1, lexical fallback |
 
 ## Prior art
