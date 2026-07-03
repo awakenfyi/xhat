@@ -23,7 +23,7 @@ that the overhang phenomenon is established. It is not, yet.
 Prior art for the delivery pattern (hook-installed agent middleware,
 single visceral metric, raw output always preserved): rtk-ai/rtk.
 
-License: Apache-2.0
+License: MIT
 """
 
 import argparse
