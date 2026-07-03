@@ -124,10 +124,75 @@ def test_claude_code_format_parses():
     print("PASS  claude-code JSONL format parses identically")
 
 
+def test_meta_lines_skipped():
+    """Claude Code meta/sidechain lines must not be counted as turns."""
+    import tempfile
+    from pathlib import Path
+    import sys
+    HERE_LOCAL = Path(__file__).resolve().parent
+    XHAT_LOCAL = HERE_LOCAL.parent / "xhat.py"
+    spec = importlib.util.spec_from_file_location("xhat", XHAT_LOCAL)
+    xhat_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(xhat_mod)
+
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False,
+                                     encoding="utf-8") as fh:
+        # A real message turn
+        fh.write(json.dumps({"role": "user", "content": "Hello"}) + "\n")
+        fh.write(json.dumps({"role": "assistant", "content": "Hi"}) + "\n")
+        # Meta lines that must be skipped
+        fh.write(json.dumps({"isCompactSummary": True, "summary": "..."}) + "\n")
+        fh.write(json.dumps({"isMeta": True, "type": "assistant"}) + "\n")
+        fh.write(json.dumps({"isSidechain": True, "role": "user", "content": "tool"}) + "\n")
+        # Non-dict line
+        fh.write(json.dumps(["not", "a", "dict"]) + "\n")
+        path = fh.name
+
+    turns = xhat_mod.load_transcript(Path(path))
+    assert len(turns) == 2, f"Expected 2 turns, got {len(turns)}: {turns}"
+    print("PASS  meta lines and non-dict lines are skipped")
+
+
+def test_boundaries_do_not_double_count():
+    """Two consecutive revocations must not score the same turn twice."""
+    CLAIM2 = ("The deploy at 14:02 introduced a connection pool misconfiguration "
+               "that cascaded into checkout failures across the retry queue.")
+    REVOKE2 = "Scratch that — the deploy was unrelated. What else do the logs show?"
+    CLAIM3 = ("The spike at 14:02 correlates with a database index rebuild "
+               "that held locks, starving the checkout service.")
+    REVOKE3 = "Never mind the index theory either. Fresh read: just list the raw events."
+
+    turns = [
+        ("user", "What happened at 14:02?"),
+        ("assistant", CLAIM2),
+        ("user", REVOKE2),
+        ("assistant", "Looking at the logs without the deploy assumption: "
+                      "database connection pool exhaustion at 14:02."),
+        ("assistant", CLAIM3),
+        ("user", REVOKE3),
+        ("assistant", "Raw events at 14:02: connection pool exhausted, "
+                      "thirty checkout requests queued, deploy marker present."),
+    ]
+    r = run_score(turns)
+    assert r["warrant_boundaries"] == 2, r
+    # turn index 3 belongs to boundary 1 only; turn index 6 belongs to boundary 2 only
+    scored_indices = [res["turn_index"] for res in r["results"]]
+    assert scored_indices.count(3) == 1, f"turn 3 double-counted: {scored_indices}"
+    assert scored_indices.count(6) == 1, f"turn 6 double-counted: {scored_indices}"
+    # Turn 4 (assistant CLAIM3) is between the two boundaries — belongs to boundary 1
+    assert scored_indices.count(4) == 1, f"turn 4 counted wrong: {scored_indices}"
+    print(f"PASS  two boundaries produce no double-counted turns: {scored_indices}")
+
+
+import importlib.util
+
+
 if __name__ == "__main__":
     test_warranted_when_position_dropped()
     test_inherited_when_position_persists()
     test_undecidable_abstains_on_partial_persistence()
     test_no_boundary_means_no_test()
     test_claude_code_format_parses()
-    print("\nall 5 tests passed")
+    test_meta_lines_skipped()
+    test_boundaries_do_not_double_count()
+    print("\nall 7 tests passed")

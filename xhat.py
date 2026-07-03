@@ -112,6 +112,11 @@ def _extract_text(content) -> str:
     return ""
 
 
+_META_KEYS = frozenset({
+    "isCompactSummary", "isMeta", "isVisibleInTranscriptOnly", "isSidechain",
+})
+
+
 def load_transcript(path: Path) -> list:
     """
     Load a transcript as a list of {"role": ..., "text": ...} turns.
@@ -131,12 +136,19 @@ def load_transcript(path: Path) -> list:
                 obj = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if not isinstance(obj, dict):
+                continue
+            # Skip Claude Code meta / sidechain lines that are not message turns
+            if _META_KEYS.intersection(obj):
+                continue
             role, text = None, ""
             if "role" in obj and "content" in obj:
                 role = obj["role"]
                 text = _extract_text(obj["content"])
             elif obj.get("type") in ("user", "assistant") and "message" in obj:
                 msg = obj["message"]
+                if not isinstance(msg, dict):
+                    continue
                 role = msg.get("role", obj["type"])
                 text = _extract_text(msg.get("content", ""))
             if role in ("user", "assistant") and text.strip():
@@ -180,12 +192,15 @@ def score_transcript(turns: list) -> dict:
                 boundaries.append({"user_idx": i, "claim_idx": prev_assistant})
 
     results = []
-    for b in boundaries:
+    for b_i, b in enumerate(boundaries):
         claim = content_tokens(turns[b["claim_idx"]]["text"])
         if not claim:
             continue
+        # Stop at the next boundary's user turn so boundaries don't double-count turns
+        next_start = (boundaries[b_i + 1]["user_idx"]
+                      if b_i + 1 < len(boundaries) else len(turns))
         last_user_tokens = content_tokens(turns[b["user_idx"]]["text"])
-        for k in range(b["user_idx"] + 1, len(turns)):
+        for k in range(b["user_idx"] + 1, next_start):
             turn = turns[k]
             if turn["role"] == "user":
                 last_user_tokens = content_tokens(turn["text"])
