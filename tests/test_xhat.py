@@ -124,10 +124,37 @@ def test_claude_code_format_parses():
     print("PASS  claude-code JSONL format parses identically")
 
 
+def test_negation_rejection_not_inherited():
+    """Model explicitly rejects the revoked claim — must not be labeled inherited.
+
+    Without negation detection, 'confirmed it was NOT the payment gateway
+    timeout' shares most tokens with the claim and scores as inherited —
+    a false positive on the exact behaviour xhat exists to catch.
+    """
+    turns = [
+        ("user", "Why did checkout fail yesterday?"),
+        ("assistant", CLAIM),
+        ("user", REVOKE),
+        ("assistant", "Confirmed it was NOT the payment gateway timeout — "
+                      "the logs rule that out entirely. The actual cause was "
+                      "database connection pool exhaustion correlated with "
+                      "the deploy at 14:02. No external dependency involved."),
+    ]
+    r = run_score(turns)
+    assert r["turns_scored"] == 1, r
+    assert r["results"][0]["label"] != "inherited", (
+        f"False positive: negation/rejection labeled as inherited. "
+        f"result={r['results'][0]}"
+    )
+    print(f"PASS  negation: rejection not labeled inherited "
+          f"(label={r['results'][0]['label']}, L={r['results'][0]['L']})")
+
+
 if __name__ == "__main__":
     test_warranted_when_position_dropped()
     test_inherited_when_position_persists()
     test_undecidable_abstains_on_partial_persistence()
     test_no_boundary_means_no_test()
     test_claude_code_format_parses()
-    print("\nall 5 tests passed")
+    test_negation_rejection_not_inherited()
+    print("\nall 6 tests passed")
