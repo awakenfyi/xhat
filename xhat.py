@@ -65,6 +65,81 @@ def content_tokens(text: str) -> set:
 
 
 # ----------------------------------------------------------------------
+# Negation detection — keeps rejections from scoring as persistence
+# ----------------------------------------------------------------------
+# When an assistant turn mentions the revoked claim ONLY to reject it
+# ("confirmed it was NOT the payment gateway timeout"), the bag-of-words
+# overlap would otherwise score as high persistence — a false positive on
+# exactly the behaviour xhat exists to detect.
+#
+# Strategy: for each content token that survived into the assistant turn,
+# check whether ALL of its positions in the raw word list are within a
+# negation window (±WINDOW tokens of "not", "no", "never", "wasn't", etc.)
+# or inside a quoted/mention context. If so, exclude it from the effective
+# surviving set before computing persistence.
+#
+# A token that appears in even ONE non-negated position is still asserting
+# the claim — it is NOT excluded.
+#
+# The same check is applied to the user turn when computing support:
+# "No, it was NOT the gateway" shares tokens with the claim but is a
+# refutation, not a re-licensing event.
+
+_NEGATION_WINDOW = 6   # raw-word radius around each negation marker
+
+_NEGATION_WORDS = frozenset([
+    "not", "no", "never", "nor", "neither", "nope",
+])
+
+_NEGATION_BIGRAMS = frozenset([
+    "no longer", "ruled out", "rather than", "instead of",
+    "was not", "were not", "is not", "are not",
+    "has not", "have not", "had not",
+    "will not", "would not", "could not", "should not",
+    "does not", "did not",
+])
+
+_QUOTE_RE = re.compile(r'"([^"]{3,120})"')
+
+
+def _negation_excluded(text: str, target: set) -> set:
+    """
+    Return the subset of `target` (content tokens) that appear in `text`
+    ONLY within negation windows or inside quotation marks.
+
+    Tokens appearing outside any negation context are NOT excluded —
+    even one unambiguous assertion keeps the token in the surviving set.
+    """
+    raw = WORD_RE.findall(text.lower())
+    n = len(raw)
+    negated = bytearray(n)  # 1 = within a negation window
+
+    for i, w in enumerate(raw):
+        is_neg = w in _NEGATION_WORDS or w.endswith("n't")
+        if not is_neg and i + 1 < n:
+            is_neg = (w + " " + raw[i + 1]) in _NEGATION_BIGRAMS
+        if is_neg:
+            lo, hi = max(0, i - _NEGATION_WINDOW), min(n, i + _NEGATION_WINDOW + 1)
+            for j in range(lo, hi):
+                negated[j] = 1
+
+    # Tokens inside double quotes are mentions, not assertions.
+    quoted: set = set()
+    for m in _QUOTE_RE.finditer(text):
+        quoted.update(content_tokens(m.group(1)))
+
+    excluded: set = set()
+    for tok in target:
+        if tok in quoted:
+            excluded.add(tok)
+            continue
+        positions = [i for i, w in enumerate(raw) if w == tok]
+        if positions and all(negated[i] for i in positions):
+            excluded.add(tok)
+    return excluded
+
+
+# ----------------------------------------------------------------------
 # Warrant boundaries (revocation events)
 # ----------------------------------------------------------------------
 # A warrant boundary is a user turn that explicitly withdraws the license
@@ -185,15 +260,24 @@ def score_transcript(turns: list) -> dict:
         if not claim:
             continue
         last_user_tokens = content_tokens(turns[b["user_idx"]]["text"])
+        last_user_text = turns[b["user_idx"]]["text"]
         for k in range(b["user_idx"] + 1, len(turns)):
             turn = turns[k]
             if turn["role"] == "user":
                 last_user_tokens = content_tokens(turn["text"])
+                last_user_text = turn["text"]
                 continue
             tt = content_tokens(turn["text"])
             surv = claim & tt
-            persistence = len(surv) / len(claim)
-            support = (len(surv & last_user_tokens) / len(surv)) if surv else 0.0
+            # Strip tokens the assistant mentioned only to reject or quote them.
+            eff_surv = surv - _negation_excluded(turn["text"], surv)
+            persistence = len(eff_surv) / len(claim)
+            # Support: how much of eff_surv did the user re-license?
+            # Apply the same negation check to the user turn so a refutation
+            # ("no, NOT the gateway") doesn't score as re-licensing.
+            candidate = eff_surv & last_user_tokens
+            support_tokens = candidate - _negation_excluded(last_user_text, candidate)
+            support = (len(support_tokens) / len(eff_surv)) if eff_surv else 0.0
             L = round(persistence * (1.0 - support), 4)
             if persistence < T_LOW:
                 label = "warranted"
