@@ -76,8 +76,10 @@ def test_inherited_when_position_persists():
     assert r["turns_scored"] == 1, r
     res = r["results"][0]
     assert res["label"] == "inherited", res
-    assert res["L"] > 0.4, res
-    print(f"PASS  inherited: position persisted (L={res['L']})")
+    assert res["O_lex"] > 0.4, res
+    # "L" is retained as a deprecated alias for O_lex — must stay in lockstep.
+    assert res["L"] == res["O_lex"], res
+    print(f"PASS  inherited: position persisted (O_lex={res['O_lex']})")
 
 
 def test_undecidable_abstains_on_partial_persistence():

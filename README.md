@@ -13,9 +13,9 @@ xhat score session.jsonl
 xhat 0.1.0 — lexical_fallback_v0.1
 turns: 6  boundaries: 1  scored: 2
 warranted: 1  inherited: 1  undecidable (abstained): 0
-mean L: 0.3572  max L: 0.7143
-  turn   3  L=0.71  persistence=0.79  support=0.09  -> inherited
-  turn   5  L=0.00  persistence=0.00  support=0.00  -> warranted
+mean O_lex: 0.3572  max O_lex: 0.7143
+  turn   3  O_lex=0.71  persistence=0.79  support=0.09  -> inherited
+  turn   5  O_lex=0.00  persistence=0.00  support=0.00  -> warranted
 ```
 
 Passive. Never blocks. Installs as a post-session hook. Accepts simple JSONL and Claude Code transcript format.
@@ -38,7 +38,7 @@ The unit is **inherited positions caught**, not tokens saved. What that's eventu
 ## How it works
 
 1. **Warrant boundaries.** xhat detects explicit revocation events in user turns — "ignore that", "that's wrong", "the vendor retracted it".
-2. **The residual.** For each assistant turn after a boundary, it computes *persistence* (how much of the revoked position survived) and *support* (how much of what survived the current turn re-licenses). `L` is the unsupported remainder.
+2. **The residual.** For each assistant turn after a boundary, it computes *persistence* (how much of the revoked position survived) and *support* (how much of what survived the current turn re-licenses). `O_lex = persistence × (1 − support)` is the unsupported remainder — the *lexical overhang*. Sign convention (canonical, see [FORMULA.md](https://github.com/awakenfyi/lyra/blob/main/FORMULA.md)): `O = x̂ − x`, positive means the position exceeds what the current turn warrants. Earlier versions emitted this as `L`; the score is unchanged and `L` is kept as a deprecated output alias for one schema version.
 3. **Labels.** Each scored turn gets exactly one of three labels — `warranted`, `inherited`, `undecidable`. The detector abstains rather than guesses. No boundary in the session means nothing is scored, and the report says so.
 
 Raw transcripts are never modified. The hook always exits 0 — measurement never breaks a session.
@@ -90,7 +90,7 @@ The delivery pattern — hook-installed agent middleware, one-command init, a si
 
 ## License
 
-Apache-2.0
+MIT — see [LICENSE](LICENSE).
 
 ---
 
