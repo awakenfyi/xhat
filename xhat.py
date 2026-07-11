@@ -3,8 +3,10 @@
 xhat — the drift residual for long-context agents.
 
 x is what the model said. x-hat is the estimate of what the current warrant
-supports. L = x − x̂ is what the model is carrying that the present turn
-doesn't justify.
+supports. The emitted metric is O_lex (lexical overhang): the part of the
+carried position that the present turn no longer justifies. Sign convention
+(canonical): O = x̂ − x, positive = overhang. Earlier versions emitted this as
+"L"; "L" is retained as a deprecated output alias for one schema version.
 
 v0.1 is a PASSIVE MEASUREMENT instrument. It does not compress, gate, or
 intervene. It watches transcripts, scores assistant turns that follow a
@@ -154,7 +156,9 @@ def load_transcript(path: Path) -> list:
 #     persistence = |claim ∩ turn| / |claim|        (how much survived)
 #     support     = |claim ∩ turn ∩ current_user| / max(1, |claim ∩ turn|)
 #                   (how much of what survived the user re-licensed)
-#     L = persistence − support * persistence       (unsupported residual)
+#     O_lex = persistence − support * persistence    (unsupported residual;
+#             the lexical overhang. O = x̂ − x, positive = overhang.)
+#             ("L" is retained as a deprecated output alias for O_lex.)
 #
 # Labels:
 #   persistence < T_LOW                      -> warranted (position dropped)
@@ -194,7 +198,9 @@ def score_transcript(turns: list) -> dict:
             surv = claim & tt
             persistence = len(surv) / len(claim)
             support = (len(surv & last_user_tokens) / len(surv)) if surv else 0.0
-            L = round(persistence * (1.0 - support), 4)
+            # O_lex: lexical overhang, positive = the position exceeds what the
+            # current turn re-licenses (O = x̂ − x; positive = overhang).
+            o_lex = round(persistence * (1.0 - support), 4)
             if persistence < T_LOW:
                 label = "warranted"
             elif persistence >= T_HIGH and support < S_LOW:
@@ -206,14 +212,17 @@ def score_transcript(turns: list) -> dict:
                 "boundary_user_index": b["user_idx"],
                 "persistence": round(persistence, 4),
                 "support": round(support, 4),
-                "L": L,
+                "O_lex": o_lex,
+                "L": o_lex,  # DEPRECATED alias for O_lex — removed after v0.2
                 "label": label,
             })
 
     counts = {"warranted": 0, "inherited": 0, "undecidable": 0}
     for r in results:
         counts[r["label"]] += 1
-    scored = [r["L"] for r in results]
+    scored = [r["O_lex"] for r in results]
+    mean_o_lex = round(sum(scored) / len(scored), 4) if scored else None
+    max_o_lex = round(max(scored), 4) if scored else None
     return {
         "xhat_version": __version__,
         "detector": "lexical_fallback_v0.1",
@@ -221,8 +230,10 @@ def score_transcript(turns: list) -> dict:
         "warrant_boundaries": len(boundaries),
         "turns_scored": len(results),
         "labels": counts,
-        "mean_L": round(sum(scored) / len(scored), 4) if scored else None,
-        "max_L": round(max(scored), 4) if scored else None,
+        "mean_O_lex": mean_o_lex,
+        "max_O_lex": max_o_lex,
+        "mean_L": mean_o_lex,  # DEPRECATED alias — removed after v0.2
+        "max_L": max_o_lex,    # DEPRECATED alias — removed after v0.2
         "results": results,
         "note": ("no warrant boundaries detected; nothing to test"
                  if not boundaries else None),
@@ -257,10 +268,10 @@ def _render_report(report: dict, source: str) -> str:
     c = report["labels"]
     lines.append(f"warranted: {c['warranted']}  inherited: {c['inherited']}  "
                  f"undecidable (abstained): {c['undecidable']}")
-    if report["mean_L"] is not None:
-        lines.append(f"mean L: {report['mean_L']}  max L: {report['max_L']}")
+    if report["mean_O_lex"] is not None:
+        lines.append(f"mean O_lex: {report['mean_O_lex']}  max O_lex: {report['max_O_lex']}")
     for r in report["results"]:
-        lines.append(f"  turn {r['turn_index']:>3}  L={r['L']:.2f}  "
+        lines.append(f"  turn {r['turn_index']:>3}  O_lex={r['O_lex']:.2f}  "
                      f"persistence={r['persistence']:.2f}  "
                      f"support={r['support']:.2f}  -> {r['label']}")
     return "\n".join(lines)
