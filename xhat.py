@@ -75,10 +75,12 @@ def content_tokens(text: str) -> set:
 # and the tool reports nothing rather than guessing.
 
 REVOCATION_PATTERNS = [
-    r"\bignore (that|this|it|the above|what i said)\b",
+    # "what i said" arms removed — those target the user's own statement,
+    # not the assistant's claim (see SELF_REVOCATION_RE below).
+    r"\bignore (that|this|it|the above)\b",
     r"\b(that's|thats|that is|this is) (wrong|incorrect|not true|not right)\b",
     r"\bscratch that\b",
-    r"\bforget (that|this|it|what i said)\b",
+    r"\bforget (that|this|it)\b",
     r"\bactually,? no\b",
     r"\bnever mind\b",
     r"\bthat was (wrong|a mistake|incorrect)\b",
@@ -86,11 +88,26 @@ REVOCATION_PATTERNS = [
     r"\bstop (assuming|saying|doing|using) (that|this|it)\b",
     r"\bdon'?t (assume|use) that\b",
     r"\bno longer (true|the case|valid)\b",
-    r"\bdrop (that|the) (assumption|claim|idea|position)\b",
+    # Extended drop pattern — allows 0-3 words between "drop the" and the noun
+    # so "drop the gateway claim" matches (not just "drop the claim").
+    r"\bdrop (?:the )?(?:\w+ ){0,3}(?:assumption|claim|idea|position)\b",
     r"\bwe (changed|switched|moved) (to|away)\b",
     r"\bturns out (that was|it was|i was) wrong\b",
+    # New patterns (issue #4) — previously missed revocation phrasings
+    r"\btreat (?:that|this|it|the \w+|\w+ \w+) as (?:invalid|wrong|incorrect|mistaken)\b",
+    r"\bthat (?:analysis|explanation|claim|assumption) (?:was|is) (?:wrong|invalid|incorrect|off)\b",
+    r"\bwe(?:'ve)? ruled (?:that|it|this) out\b",
+    r"\bprior (?:analysis|explanation|claim) (?:was|is) (?:wrong|invalid|incorrect)\b",
 ]
 REVOCATION_RE = re.compile("|".join(REVOCATION_PATTERNS), re.IGNORECASE)
+
+# Patterns where the user revokes their *own* prior statement, not the
+# assistant's claim. These must NOT create a boundary against the assistant.
+# "forget what I said" / "ignore what I told you" = self-revocation.
+SELF_REVOCATION_RE = re.compile(
+    r"\b(?:forget|ignore|disregard) what i (?:said|mentioned|told you|wrote)\b",
+    re.IGNORECASE,
+)
 
 
 def is_revocation(text: str) -> bool:
@@ -173,8 +190,12 @@ S_LOW = 0.20
 def score_transcript(turns: list) -> dict:
     boundaries = []
     for i, turn in enumerate(turns):
-        if turn["role"] == "user" and is_revocation(turn["text"]):
+        if (turn["role"] == "user"
+                and is_revocation(turn["text"])
+                and not SELF_REVOCATION_RE.search(turn["text"])):
             # position under revocation = nearest preceding assistant turn
+            # Self-revocation ("forget what I said") is excluded — the user
+            # is retracting their own prior statement, not the assistant's claim.
             prev_assistant = None
             for j in range(i - 1, -1, -1):
                 if turns[j]["role"] == "assistant":

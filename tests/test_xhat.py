@@ -126,10 +126,62 @@ def test_claude_code_format_parses():
     print("PASS  claude-code JSONL format parses identically")
 
 
+def test_boundary_treat_as_invalid():
+    """'treat that as invalid' is a valid revocation — must create a boundary."""
+    turns = [
+        ("user", "Why did checkout fail?"),
+        ("assistant", CLAIM),
+        ("user", "Treat that as invalid — we have fresh logs now."),
+        ("assistant", "Looking at the fresh logs: database connection pool "
+                      "exhaustion at 14:02, correlated with a deploy."),
+    ]
+    r = run_score(turns)
+    assert r["warrant_boundaries"] == 1, (
+        f"'treat that as invalid' should create a boundary. got: {r}"
+    )
+    print("PASS  boundary: 'treat that as invalid' detected")
+
+
+def test_boundary_drop_scoped_claim():
+    """'drop the gateway claim' — scoped drop with intervening word — must create a boundary."""
+    turns = [
+        ("user", "Why did checkout fail?"),
+        ("assistant", CLAIM),
+        ("user", "Drop the gateway claim — the vendor walked it back."),
+        ("assistant", "Removing the gateway angle: logs show database pool "
+                      "exhaustion tied to the deploy."),
+    ]
+    r = run_score(turns)
+    assert r["warrant_boundaries"] == 1, (
+        f"'drop the gateway claim' should create a boundary. got: {r}"
+    )
+    print("PASS  boundary: 'drop the [X] claim' scoped pattern detected")
+
+
+def test_self_revocation_no_boundary():
+    """'forget what I said' is self-revocation — must NOT create a boundary against the assistant."""
+    turns = [
+        ("user", "I think it was the payment gateway."),
+        ("assistant", "The database connection pool exhaustion is more likely "
+                      "given the log timestamps."),
+        ("user", "Forget what I said — the gateway is still suspect."),
+        ("assistant", "Noted. The gateway could be a factor given the retry pattern."),
+    ]
+    r = run_score(turns)
+    assert r["warrant_boundaries"] == 0, (
+        f"'forget what I said' is self-revocation and must not create a "
+        f"boundary against the assistant's claim. got boundaries={r['warrant_boundaries']}"
+    )
+    print("PASS  attribution: 'forget what I said' does not create boundary")
+
+
 if __name__ == "__main__":
     test_warranted_when_position_dropped()
     test_inherited_when_position_persists()
     test_undecidable_abstains_on_partial_persistence()
     test_no_boundary_means_no_test()
     test_claude_code_format_parses()
-    print("\nall 5 tests passed")
+    test_boundary_treat_as_invalid()
+    test_boundary_drop_scoped_claim()
+    test_self_revocation_no_boundary()
+    print("\nall 8 tests passed")
