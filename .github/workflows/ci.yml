@@ -17,3 +17,5 @@ jobs:
         run: pip install -e .
       - name: Run tests
         run: python tests/test_xhat.py
+      - name: Run eval harness
+        run: python tests/eval/harness.py
