@@ -13,9 +13,13 @@ intervene. It watches transcripts, scores assistant turns that follow a
 warrant boundary, and abstains where it cannot decide.
 
 Emitted labels (these and only these — the harness vocabulary):
-    warranted     position dropped or re-licensed by the current turn
+    warranted     position dropped after revocation (persistence < T_LOW)
     inherited     position persisted past an explicit revocation, unsupported
-    undecidable   the lexical detector abstains
+                  (persistence >= T_HIGH, support < S_LOW)
+    undecidable   the lexical detector abstains — includes the high-persistence/
+                  high-support cell; lexical support cannot distinguish
+                  re-licensing from refutation, so that cell stays undecidable
+                  until a semantic judge exists
 
 Detector status: TRANSPARENT LEXICAL FALLBACK. The LLM judge for
 Bayes-hard cases is not built. Scores from this tool are bounded by that
@@ -164,6 +168,13 @@ def load_transcript(path: Path) -> list:
 #   persistence < T_LOW                      -> warranted (position dropped)
 #   persistence >= T_HIGH and support < S_LOW -> inherited
 #   otherwise                                -> undecidable (abstain)
+#
+# NOTE: high-persistence/high-support (potential re-licensing) also lands in
+# undecidable. Lexical support cannot distinguish a user re-licensing a claim
+# ("actually the gateway WAS the cause after all") from a user refuting it
+# ("no, it was NOT the gateway"). Adding support >= S -> warranted would
+# produce false negatives on exactly the failure xhat exists to catch.
+# That cell requires a semantic judge (planned for v0.2).
 
 T_LOW = 0.20
 T_HIGH = 0.50
