@@ -76,13 +76,18 @@ If a number from xhat looks impressive, check the abstention count first.
 
 ## The family
 
-| Repo | One line | Status |
+| Repo | Use it when… | Status |
 |---|---|---|
-| [lyra](https://github.com/awakenfyi/lyra) | the formula + inference core (`L = x − x̂`) | research code |
-| [xop](https://github.com/awakenfyi/xop) | the open standard for AI conduct | alpha |
-| [xop-kit](https://github.com/awakenfyi/xop-kit) | the reference runtime: Guards, CLI | alpha |
-| [xop-labs](https://github.com/awakenfyi/xop-labs) | domain xOPs observed in the wild | designed |
-| [xhat](https://github.com/awakenfyi/xhat) *(this repo)* | session-depth warrant ledger: how much did the model carry past revocation? | v0.1, lexical fallback |
+| [xop](https://github.com/awakenfyi/xop) | You want the rules themselves: the standard every tool below is tested against. | alpha |
+| [xop-kit](https://github.com/awakenfyi/xop-kit) | You want to scan an output before it ships: fake "done", reflexive agreement, filler. Zero tokens. | alpha |
+| [xhat](https://github.com/awakenfyi/xhat) *(this repo)* | You want past sessions scored for claims your AI kept after you told it to drop them. | v0.1 |
+| [xop-storm](https://github.com/awakenfyi/xop-storm) | You want one topic turned into a fact-checked briefing from five angles. | skill |
+| [lofi-kit](https://github.com/awakenfyi/lofi-kit) | You're building a doc, deck or page and want hierarchy without colour. | design system |
+| [hold-release](https://github.com/awakenfyi/hold-release) | You want proof that a rule lets go when told. | evaluation-ready |
+| [xop-labs](https://github.com/awakenfyi/xop-labs) | You want the rules still being tried before they are trusted. | designed |
+| [lyra](https://github.com/awakenfyi/lyra) | You want the research underneath: the gap between what a model does and what it says. | research code |
+
+*(The same table appears in every family README and on the [profile](https://github.com/awakenfyi).)*
 
 ## Prior art
 
